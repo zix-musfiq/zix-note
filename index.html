@@ -2456,12 +2456,9 @@ body.dark #report:not(.page1) :is(.stats b, th, .r-total) { color:#f1f5f9; }
   <div class="top"><span class="logo">Study Spire</span><h2>স্বাগতম</h2><p id="gSub">আপনার অ্যাকাউন্টে লগইন করুন</p></div>
   <div class="sheet">
     <label id="gNameL" for="gName" hidden>আপনার নাম</label><input id="gName" maxlength="40" placeholder="নাম লিখুন" hidden>
-    <label for="gPhone">মোবাইল নম্বর</label><input id="gPhone" type="tel" inputmode="numeric" maxlength="11" placeholder="01XXXXXXXXX" autocomplete="tel-national">
+    <label for="gEmail">ইমেইল</label><input id="gEmail" type="email" inputmode="email" maxlength="100" placeholder="example@gmail.com" autocomplete="email" autocapitalize="none">
     <label for="gPass">পাসওয়ার্ড</label><input id="gPass" type="password" placeholder="পাসওয়ার্ড লিখুন" autocomplete="current-password">
     <button class="link" id="gForgot" style="align-self:flex-end">পাসওয়ার্ড ভুলে গেছেন?</button>
-    <label id="gOtpL" for="gOtp" hidden>SMS-এ পাওয়া ৬ সংখ্যার কোড</label><input id="gOtp" type="tel" inputmode="numeric" maxlength="6" placeholder="কোড লিখুন" autocomplete="one-time-code" hidden>
-    <button class="link" id="gResend" hidden>কোড আসেনি? নম্বর দেখে আবার পাঠান</button>
-    <div id="gCaptcha"></div>
     <p class="msg" id="gateMsg" role="alert"></p>
     <button id="gateBtn">লগইন করুন</button>
     <div class="or">অথবা</div>
@@ -2474,47 +2471,11 @@ body.dark #report:not(.page1) :is(.stats b, th, .r-total) { color:#f1f5f9; }
   const el = id => document.getElementById(id);
   const gate = el('gate'), say = t => { el('gateMsg').textContent = t; };
   let signup = false;
+  const isEmail = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
   gate.hidden = !!localStorage.getItem('zixNoteOwner');
   const ready = () => window.firebase && el('login');
   const offline = 'ইন্টারনেট চালু করে অ্যাপটা আবার খুলুন।';
-  // ---- মোবাইল নম্বরের OTP যাচাই (প্রতি অ্যাকাউন্টে একবার) ----
-  let otp = null, captcha = null;
-  const FLAG = 'otpPending';
-  const pending = () => { try { return !!localStorage.getItem(FLAG); } catch { return false; } };
-  const setPending = on => { try { on ? localStorage.setItem(FLAG, '1') : localStorage.removeItem(FLAG); } catch {} };
-  const needsOtp = u => pending() && !!u?.email?.endsWith('@phone.zix-note.firebaseapp.com') && !u.phoneNumber;
-  const otpView = on => {
-    ['gOtpL', 'gOtp', 'gResend'].forEach(id => el(id).hidden = !on);
-    el('gOtp').value = '';
-    el('gPhone').readOnly = el('gPass').readOnly = on;
-    el('gateBtn').textContent = on ? 'কোড যাচাই করুন' : signup ? 'অ্যাকাউন্ট খুলুন' : 'লগইন করুন';
-    if (!on) otp = null;
-  };
-  const finishOtp = () => { setPending(false); otpView(false); say(''); el('gPass').value = ''; gate.hidden = true; };
-  const otpErrors = {
-    'auth/invalid-verification-code': 'কোডটি সঠিক নয়।',
-    'auth/code-expired': 'কোডের সময় শেষ। আবার পাঠান।',
-    'auth/credential-already-in-use': 'এই নম্বর অন্য একটি অ্যাকাউন্টে যুক্ত আছে।',
-    'auth/too-many-requests': 'অনেকবার চেষ্টা হয়েছে, কিছুক্ষণ পরে আবার করুন।',
-    'auth/network-request-failed': offline
-  };
-  const sendOtp = async (user, phone) => {
-    try {
-      captcha?.clear();
-      el('gCaptcha').innerHTML = '<div></div>';
-      captcha = new firebase.auth.RecaptchaVerifier(el('gCaptcha').firstChild, { size: 'invisible' });
-      otp = await user.linkWithPhoneNumber('+88' + phone, captcha);
-      otpView(true); say('আপনার নম্বরে কোড পাঠানো হয়েছে।'); el('gOtp').focus();
-    } catch (e) {
-      console.warn(e);
-      // Firebase-এ SMS চালু না করা পর্যন্ত আগের মতোই ঢুকতে দেওয়া হবে, যাতে কেউ আটকে না যায়
-      if (['auth/operation-not-allowed', 'auth/billing-not-enabled', 'auth/provider-already-linked'].includes(e.code)) return finishOtp();
-      say(otpErrors[e.code] || 'কোড পাঠানো যায়নি: ' + e.code);
-    }
-  };
-  el('gResend').onclick = () => { otpView(false); say('নম্বর ঠিক থাকলে আবার বাটনে চাপুন।'); };
   el('gMode').onclick = () => {
-    otpView(false);
     signup = !signup;
     el('gName').hidden = el('gNameL').hidden = !signup;
     el('gForgot').hidden = signup;
@@ -2524,53 +2485,50 @@ body.dark #report:not(.page1) :is(.stats b, th, .r-total) { color:#f1f5f9; }
     el('gMode').textContent = signup ? 'লগইন করুন' : 'নতুন অ্যাকাউন্ট খুলুন';
     say('');
   };
-  el('gForgot').onclick = () => say('মোবাইল অ্যাকাউন্টের পাসওয়ার্ড এখনো রিসেট করা যায় না। Google দিয়ে খোলা অ্যাকাউন্ট হলে নিচের Google বাটন চাপুন।');
+  el('gForgot').onclick = async () => {
+    const email = el('gEmail').value.trim();
+    if (!ready()) return say(offline);
+    if (!isEmail(email)) return say('আগে উপরের ঘরে আপনার ইমেইল লিখুন।');
+    try {
+      await firebase.auth().sendPasswordResetEmail(email);
+      say('এই ইমেইলে অ্যাকাউন্ট থাকলে রিসেট লিংক চলে যাবে। Spam ফোল্ডারও দেখুন।');
+    } catch (e) {
+      say(e.code === 'auth/network-request-failed' ? offline : 'রিসেট লিংক পাঠানো যায়নি: ' + e.code);
+    }
+  };
   el('gGoogle').onclick = () => ready() ? el('login').onclick() : say(offline);
   el('gateBtn').onclick = async () => {
-    const phone = el('gPhone').value.replace(/\D/g, ''), pass = el('gPass').value, name = el('gName').value.trim();
+    let email = el('gEmail').value.trim();
+    const pass = el('gPass').value, name = el('gName').value.trim();
     if (!ready()) return say(offline);
-    if (otp) {
-      const code = el('gOtp').value.trim();
-      if (!/^\d{6}$/.test(code)) return say('৬ সংখ্যার কোডটি লিখুন।');
-      el('gateBtn').disabled = true; say('');
-      try { await otp.confirm(code); finishOtp(); }
-      catch (e) { say(otpErrors[e.code] || 'যাচাই করা যায়নি: ' + e.code); }
-      el('gateBtn').disabled = false;
-      return;
-    }
-    if (!/^01[3-9]\d{8}$/.test(phone)) return say('সঠিক ১১ সংখ্যার মোবাইল নম্বর দিন।');
+    // আগে নম্বর দিয়ে খোলা অ্যাকাউন্ট যেন আটকে না যায়: শুধু লগইনের সময় নম্বরও চলবে
+    if (!signup && /^01[3-9]\d{8}$/.test(email)) email += '@phone.zix-note.firebaseapp.com';
+    if (!isEmail(email)) return say('সঠিক ইমেইল দিন।');
     if (pass.length < 6) return say('পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।');
     if (signup && !name) return say('আপনার নাম লিখুন।');
-    // নম্বরকে ভেতরে ভেতরে ইমেইলের মতো রাখা হয়; এই ঠিকানায় কোনো মেইল যায় না
-    const email = `${phone}@phone.zix-note.firebaseapp.com`;
     el('gateBtn').disabled = true; say('');
     try {
-      const current = firebase.auth().currentUser;
-      const resend = pending() && current?.email === email; // আগে ঢুকেছে, শুধু কোড যাচাই বাকি
-      setPending(true);
-      if (!resend && signup) {
+      if (signup) {
         data.name = name;
         // নতুন অ্যাকাউন্টে সাইনআপের সাথেসাথেই ৫টা বিষয়
         if (!data.subjects?.length) data.subjects = ['Bangla', 'English', 'ICT', 'Physics', 'Chemistry'];
         save(); render();
         const r = await firebase.auth().createUserWithEmailAndPassword(email, pass);
         await r.user.updateProfile({ displayName: name });
-      } else if (!resend) await firebase.auth().signInWithEmailAndPassword(email, pass);
-      const user = firebase.auth().currentUser;
-      if (user.phoneNumber) finishOtp(); else await sendOtp(user, phone);
+      } else await firebase.auth().signInWithEmailAndPassword(email, pass);
+      el('gPass').value = ''; gate.hidden = true;
     } catch (e) {
-      setPending(false);
-      const known = { 'auth/email-already-in-use': 'এই নম্বরে আগেই অ্যাকাউন্ট আছে। লগইন করুন।', 'auth/network-request-failed': offline, 'auth/too-many-requests': 'অনেকবার চেষ্টা হয়েছে, কিছুক্ষণ পরে আবার করুন।' };
-      say(known[e.code] || (signup ? 'অ্যাকাউন্ট খোলা যায়নি: ' + e.code : 'নম্বর বা পাসওয়ার্ড ঠিক নয়।'));
+      const known = { 'auth/email-already-in-use': 'এই ইমেইলে আগেই অ্যাকাউন্ট আছে। লগইন করুন।', 'auth/network-request-failed': offline, 'auth/too-many-requests': 'অনেকবার চেষ্টা হয়েছে, কিছুক্ষণ পরে আবার করুন।' };
+      say(known[e.code] || (signup ? 'অ্যাকাউন্ট খোলা যায়নি: ' + e.code : 'ইমেইল বা পাসওয়ার্ড ঠিক নয়।'));
     }
     el('gateBtn').disabled = false;
   };
   // কিবোর্ডের Enter/Go চাপলেও লগইন হবে
-  ['gName', 'gPhone', 'gPass', 'gOtp'].forEach(id => el(id).addEventListener('keydown', e => {
+  ['gName', 'gEmail', 'gPass'].forEach(id => el(id).addEventListener('keydown', e => {
     if (e.key === 'Enter' && !el('gateBtn').disabled) el('gateBtn').click();
   }));
   if (!ready()) { if (!gate.hidden) say(offline); return; }
-  firebase.auth().onAuthStateChanged(user => { gate.hidden = !!user && !needsOtp(user); if (gate.hidden) el('gPass').value = ''; });
+  firebase.auth().onAuthStateChanged(user => { gate.hidden = !!user; if (gate.hidden) el('gPass').value = ''; });
 })();
 </script>
 <script>
@@ -3203,7 +3161,7 @@ body.photo #chFriends h2 { color:#fff; text-shadow:0 1px 5px rgba(0,0,0,.8); }
 /* অ্যাপের ভাষা সব জায়গায় একই রাখা; ব্যবহারকারীর নিজের লেখা বদলায় না */
 (() => {
   const EN = data.lang === 'en';
-  const list = `স্বাগতম=Welcome|আপনার নাম দিন=Add your name|আপনার অ্যাকাউন্টে লগইন করুন=Log in to your account|নতুন অ্যাকাউন্ট তৈরি করুন=Create a new account|আপনার নাম=Your name|নাম লিখুন=Enter name|মোবাইল নম্বর=Mobile number|পাসওয়ার্ড=Password|পাসওয়ার্ড লিখুন=Enter password|পাসওয়ার্ড ভুলে গেছেন?=Forgot password?|লগইন করুন=Log in|অথবা=Or|Google দিয়ে চালিয়ে যান=Continue with Google|অ্যাকাউন্ট নেই?=No account?|অ্যাকাউন্ট আছে?=Have an account?|নতুন অ্যাকাউন্ট খুলুন=Create new account|অ্যাকাউন্ট খুলুন=Sign up|সঠিক ১১ সংখ্যার মোবাইল নম্বর দিন।=Enter a valid 11-digit mobile number.|পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।=Password needs at least 6 characters.|আপনার নাম লিখুন।=Enter your name.|এই নম্বরে আগেই অ্যাকাউন্ট আছে। লগইন করুন।=This number already has an account. Log in.|নম্বর বা পাসওয়ার্ড ঠিক নয়।=Wrong number or password.|লগআউট=Log out|Google দিয়ে লগইন করুন=Log in with Google|লগআউট করলে এই ফোন থেকে প্রোফাইল ও পড়ার হিসাব মুছে যাবে। আবার লগইন করলে ফিরে আসবে। চালিয়ে যাবেন?=Logging out removes your profile and study records from this phone. They return when you log in again. Continue?|অনলাইনে সেভ নিশ্চিত করা যায়নি, তাই লগআউট করা হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।=Could not confirm the online save, so you were not logged out. Check your internet and try again.|অপেক্ষা করুন…=Please wait…|আপনি লগইন করেননি।=You are not logged in.|বন্ধুদের আমার পড়ার স্ট্যাটাস দেখাও=Show friends my study status|নোটিফিকেশন=Notifications|🔔 নোটিফিকেশন চালু করুন=🔔 Turn on notifications|মেসেজ লিখুন=Write a message|পাঠান=Send|মেসেজ=Message|বন্ধু যোগ করুন=Add friend|সাপ্তাহিক লিডারবোর্ড=Weekly leaderboard|লিডারবোর্ড=Leaderboard|এই সপ্তাহ=This week|গত সপ্তাহ=Last week|বন্ধুদের মধ্যে র‍্যাঙ্কিং=Ranking among friends|র‍্যাঙ্কিংয়ে অংশ নিন=Join the ranking|বেশি পড়ুন, উপরে উঠুন!=Study more, rank higher!|এখন পড়ছে=Studying now|এই মুহূর্তে কোনো বন্ধু পড়ছে না।=No friend is studying right now.|এখন কোনো বন্ধু পড়ছে না।=No friend is studying now.|থিম=Theme|ডিফল্ট=Default|আগের মেসেজ দেখুন=Show older messages|টাইপ করছে…=Typing…|🟢 এখন অ্যাক্টিভ=🟢 Active now|মেন্যু=Menu|আরও অপশন=More options|🎯 স্টাডি রুম খুলুন=🎯 Open study room|−৫ মিনিট=−5 min|+৫ মিনিট=+5 min|গোল ঘড়ি=Round clock|বালিঘড়ি=Hourglass|ব্যাচ=Batch|ব্যাচ বাছুন=Choose batch|📖 নতুন অধ্যায় যোগ করুন=📖 Add chapter|✏️ নাম এডিট করুন=✏️ Rename|🗑️ ডিলিট করুন=🗑️ Delete`;
+  const list = `স্বাগতম=Welcome|আপনার নাম দিন=Add your name|আপনার অ্যাকাউন্টে লগইন করুন=Log in to your account|নতুন অ্যাকাউন্ট তৈরি করুন=Create a new account|আপনার নাম=Your name|নাম লিখুন=Enter name|মোবাইল নম্বর=Mobile number|ইমেইল=Email|সঠিক ইমেইল দিন।=Enter a valid email.|আগে উপরের ঘরে আপনার ইমেইল লিখুন।=Type your email in the box above first.|এই ইমেইলে আগেই অ্যাকাউন্ট আছে। লগইন করুন।=This email already has an account. Log in.|ইমেইল বা পাসওয়ার্ড ঠিক নয়।=Wrong email or password.|এই ইমেইলে অ্যাকাউন্ট থাকলে রিসেট লিংক চলে যাবে। Spam ফোল্ডারও দেখুন।=If this email has an account, a reset link is on its way. Check Spam too.|পাসওয়ার্ড=Password|পাসওয়ার্ড লিখুন=Enter password|পাসওয়ার্ড ভুলে গেছেন?=Forgot password?|লগইন করুন=Log in|অথবা=Or|Google দিয়ে চালিয়ে যান=Continue with Google|অ্যাকাউন্ট নেই?=No account?|অ্যাকাউন্ট আছে?=Have an account?|নতুন অ্যাকাউন্ট খুলুন=Create new account|অ্যাকাউন্ট খুলুন=Sign up|সঠিক ১১ সংখ্যার মোবাইল নম্বর দিন।=Enter a valid 11-digit mobile number.|পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।=Password needs at least 6 characters.|আপনার নাম লিখুন।=Enter your name.|এই নম্বরে আগেই অ্যাকাউন্ট আছে। লগইন করুন।=This number already has an account. Log in.|নম্বর বা পাসওয়ার্ড ঠিক নয়।=Wrong number or password.|লগআউট=Log out|Google দিয়ে লগইন করুন=Log in with Google|লগআউট করলে এই ফোন থেকে প্রোফাইল ও পড়ার হিসাব মুছে যাবে। আবার লগইন করলে ফিরে আসবে। চালিয়ে যাবেন?=Logging out removes your profile and study records from this phone. They return when you log in again. Continue?|অনলাইনে সেভ নিশ্চিত করা যায়নি, তাই লগআউট করা হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।=Could not confirm the online save, so you were not logged out. Check your internet and try again.|অপেক্ষা করুন…=Please wait…|আপনি লগইন করেননি।=You are not logged in.|বন্ধুদের আমার পড়ার স্ট্যাটাস দেখাও=Show friends my study status|নোটিফিকেশন=Notifications|🔔 নোটিফিকেশন চালু করুন=🔔 Turn on notifications|মেসেজ লিখুন=Write a message|পাঠান=Send|মেসেজ=Message|বন্ধু যোগ করুন=Add friend|সাপ্তাহিক লিডারবোর্ড=Weekly leaderboard|লিডারবোর্ড=Leaderboard|এই সপ্তাহ=This week|গত সপ্তাহ=Last week|বন্ধুদের মধ্যে র‍্যাঙ্কিং=Ranking among friends|র‍্যাঙ্কিংয়ে অংশ নিন=Join the ranking|বেশি পড়ুন, উপরে উঠুন!=Study more, rank higher!|এখন পড়ছে=Studying now|এই মুহূর্তে কোনো বন্ধু পড়ছে না।=No friend is studying right now.|এখন কোনো বন্ধু পড়ছে না।=No friend is studying now.|থিম=Theme|ডিফল্ট=Default|আগের মেসেজ দেখুন=Show older messages|টাইপ করছে…=Typing…|🟢 এখন অ্যাক্টিভ=🟢 Active now|মেন্যু=Menu|আরও অপশন=More options|🎯 স্টাডি রুম খুলুন=🎯 Open study room|−৫ মিনিট=−5 min|+৫ মিনিট=+5 min|গোল ঘড়ি=Round clock|বালিঘড়ি=Hourglass|ব্যাচ=Batch|ব্যাচ বাছুন=Choose batch|📖 নতুন অধ্যায় যোগ করুন=📖 Add chapter|✏️ নাম এডিট করুন=✏️ Rename|🗑️ ডিলিট করুন=🗑️ Delete`;
   const only = `Your ID=আপনার আইডি|Copy User Id=আইডি কপি করুন|▦ Qr Code=▦ কিউআর কোড|📷 Camera Scan=📷 ক্যামেরা স্ক্যান|Close=বন্ধ করুন|Back=ফিরে যান|‹ Back=‹ ফিরে যান|Friend's=বন্ধুদের|Friends=বন্ধু|Add friend=বন্ধু যোগ করুন|Friend’s ID=বন্ধুর আইডি|Paste friend ID here=বন্ধুর আইডি এখানে দিন|Send request=অনুরোধ পাঠান|Leaderboard=লিডারবোর্ড|LEADERBOARD=লিডারবোর্ড|Study more, rank higher!=বেশি পড়ুন, উপরে উঠুন!|Friend requests=বন্ধুত্বের অনুরোধ|No new requests.=নতুন অনুরোধ নেই।|Friend suggestions=বন্ধুর পরামর্শ|Remove=সরান|Reject=বাতিল|Accept=গ্রহণ|Active=অ্যাক্টিভ|Offline=অফলাইন|Ping!=পিং!|Tap + to add a friend.=+ চেপে বন্ধু যোগ করুন।|Wants to be your friend=আপনার বন্ধু হতে চায়|Unsend=মেসেজ ফেরত নিন|Not sent=পাঠানো হয়নি|Options=অপশন|Today=আজ|Total study=মোট পড়া|✏️ Edit=✏️ এডিট|📤 Share=📤 শেয়ার|Timer=টাইমার|Tasks=কাজ|Report=রিপোর্ট|Profile=প্রোফাইল|Study Report=স্টাডি রিপোর্ট|Name=নাম|Total studied=মোট পড়েছেন|Goal=লক্ষ্য|Subjects=বিষয়|Total time=মোট সময়|TIME=সময়|CHAPTER=অধ্যায়|DURATION=ব্যাপ্তি|Time=সময়|Chapter=অধ্যায়|Duration=ব্যাপ্তি|Study Spire • Created by Musfiq Kazi=Study Spire • তৈরি করেছেন Musfiq Kazi|Developed By Musfiq Kazi=তৈরি করেছেন Musfiq Kazi`;
   const map = new Map();
   if (EN) for (const p of list.split('|')) { const [bn, en] = p.split('='); map.set(bn, en); }
